@@ -10,6 +10,10 @@ export interface View {
   /** On the title and end screens a card stands on the left of a wide view and across an upright one: he moves out from behind it. */
   aside(on: boolean): void;
   shake(force: number): void;
+  /** Jumps a little closer and settles back, at a hit. */
+  punch(force: number): void;
+  /** 0 to 1: moves in on him, for the end of a lost round. */
+  close(amount: number): void;
   update(dt: number, rage: number): void;
   /** Where a place in the room is in the view, 0 to 1 across and down. */
   project(at: THREE.Vector3): { x: number; y: number };
@@ -33,6 +37,8 @@ export function createView(kit: Kit): View {
   let trauma = 0;
   let clock = 0;
   let push = 0;
+  let kick = 0;
+  let near = 0;
   let wide = true;
   let slide = 0;
   let lift = 0;
@@ -47,7 +53,7 @@ export function createView(kit: Kit): View {
       const tall = Math.min(1, Math.max(0, (1.25 - aspect) / 0.75));
       const pitch = 0.46 + tall * 0.24;
       // The shouting has the top of a tall view and the kit's read-outs have the bottom.
-      const roof = 0.84 - tall * 0.24;
+      const roof = 0.84 - tall * 0.31;
       const floor = -0.97 + tall * 0.28;
       const half = Math.tan((FOV * Math.PI) / 360);
       const up = Math.cos(pitch);
@@ -79,12 +85,15 @@ export function createView(kit: Kit): View {
     },
     aside(on) { away = on ? 1 : 0; },
     shake(force) { if (!kit.reducedMotion) trauma = Math.min(1, trauma + force); },
+    punch(force) { if (!kit.reducedMotion) kick = Math.min(1, kick + force); },
+    close(amount) { near = kit.reducedMotion ? 0 : amount; },
     update(dt, rage) {
       clock += dt;
       trauma = Math.max(0, trauma - dt * 2.6);
       push += ((kit.reducedMotion ? 0 : rage) - push) * Math.min(1, dt * 3);
+      kick = Math.max(0, kick - dt * 6);
       const jolt = trauma * trauma * 0.34;
-      camera.position.copy(shot.from).lerp(shot.to, push * 0.05);
+      camera.position.copy(shot.from).lerp(shot.to, push * 0.05 + kick * 0.05 + near * (wide ? 0.16 : 0.08));
       gone += (away - gone) * (kit.reducedMotion || dt === 0 ? 1 : Math.min(1, dt * 7));
       look.copy(shot.to);
       const left = wide ? gone * slide : 0;

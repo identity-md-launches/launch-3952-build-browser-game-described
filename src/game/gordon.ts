@@ -3,7 +3,7 @@
 // slaps. The angrier he is, the redder, the bigger and the louder he gets.
 import * as THREE from 'three';
 import type { Kit } from '../platform/kit/types';
-import { addBall, addBox, addEyes, addSpike, addTube, matte } from './parts';
+import { addBall, addBox, addEyes, addSpike, addTube, bake, matte } from './parts';
 import { cloth, mottled } from './textures';
 
 export interface GordonState {
@@ -13,6 +13,10 @@ export interface GordonState {
   dt: number;
   /** 0 to 1: how pleased he is, only at the end of a won round. */
   joy: number;
+  /** 0 to 1: how big his slapping hands have grown on a streak. */
+  power: number;
+  /** 0 to 1: a lost round, his head swelling until it goes off. */
+  boil: number;
 }
 
 export interface Gordon {
@@ -23,17 +27,22 @@ export interface Gordon {
   shout(seconds: number, force: number): void;
   update(state: GordonState): void;
   reset(): void;
+  /** How much room his head takes now: half its width and the top of his hair. */
+  size(): { half: number; top: number };
 }
 
 export const GORDON_Z = -3.75;
 const SKIN = new THREE.Color(0xf0b48c);
 const RED = new THREE.Color(0xf0220f);
+const GLOW = new THREE.Color(0xff8a10);
 
 export function buildGordon(kit: Kit): Gordon {
   const group = new THREE.Group();
   group.position.z = GORDON_Z;
   const skin = matte(0xffffff, 0.62, mottled(kit, '#ffffff', '#e8b8a0', 60));
   skin.color.copy(SKIN);
+  // His hands are their own skin, so that they can glow on a streak.
+  const palm = matte(0xffffff, 0.55, mottled(kit, '#ffffff', '#e8b8a0', 60));
   const crease = matte(0xffffff, 0.8);
   const jacket = matte(0xffffff, 0.8, cloth(kit, '#f4f4f0', 3, 3));
   const trim = matte(0x16181d, 0.6);
@@ -95,13 +104,16 @@ export function buildGordon(kit: Kit): Gordon {
     const hand = new THREE.Group();
     hand.position.y = -1.08;
     arm.add(hand);
-    addBox(hand, skin, 0, 0, 0, 0.5, 0.46, 0.18, 0.08);
-    for (let i = 0; i < 4; i += 1) addBox(hand, skin, -0.185 + i * 0.123, -0.37, 0, 0.105, 0.36, 0.14, 0.05);
-    const thumb = addBox(hand, skin, -side * 0.31, -0.04, 0, 0.12, 0.34, 0.14, 0.05);
+    addBox(hand, palm, 0, 0, 0, 0.5, 0.46, 0.18, 0.08);
+    for (let i = 0; i < 4; i += 1) addBox(hand, palm, -0.185 + i * 0.123, -0.37, 0, 0.105, 0.36, 0.14, 0.05);
+    const thumb = addBox(hand, palm, -side * 0.31, -0.04, 0, 0.12, 0.34, 0.14, 0.05);
     thumb.rotation.z = -side * 0.7;
     arms.push(arm);
     hands.push(hand);
   }
+
+  // The brows are moved one at a time; everything else in a group moves as one piece.
+  bake(group, brows);
 
   let clock = 0;
   let slapAge = 9;
@@ -114,10 +126,12 @@ export function buildGordon(kit: Kit): Gordon {
   let lean = 0;
   let red = 0;
   let last = 0;
+  let grown = 0;
 
   return {
     group,
-    ear: (side, out) => out.set(side * 0.95, 2.95, 0).add(group.position),
+    ear: (side, out) => out.set(side * 0.95 * head.scale.x, 2.15 + 0.8 * head.scale.y, 0).add(group.position),
+    size: () => ({ half: Math.max(1.5, 0.95 * head.scale.x), top: 2.15 + 2.2 * head.scale.y }),
     slap(x, z) {
       slapAge = 0;
       slapArm = x > group.position.x + 0.05 ? 1 : x < group.position.x - 0.05 ? 0 : 1 - slapArm;
@@ -128,8 +142,8 @@ export function buildGordon(kit: Kit): Gordon {
       shoutLeft = Math.max(shoutLeft, seconds);
       shoutForce = force;
     },
-    reset() { slapAge = 9; shoutLeft = 0; red = 0; group.position.x = 0; last = 0; },
-    update({ x, rage, dt, joy }) {
+    reset() { slapAge = 9; shoutLeft = 0; red = 0; grown = 0; group.position.x = 0; last = 0; },
+    update({ x, rage, dt, joy, power, boil }) {
       clock += dt;
       slapAge += dt;
       shoutLeft = Math.max(0, shoutLeft - dt);
@@ -150,19 +164,24 @@ export function buildGordon(kit: Kit): Gordon {
         const wave = Math.sin(clock * (6 + rage * 10) + i * 2) * (0.08 + rage * 0.18) + joy * Math.sin(clock * 14) * 0.3;
         arm.rotation.x = (-2.35 + wave) * (1 - busy) + -1.15 * busy;
         arm.rotation.z = side * 0.5 * (1 - busy) - side * 0.3 * busy;
-        hands[i].scale.setScalar(1.05 + busy * 0.75);
+        hands[i].scale.setScalar(1.05 + grown * 0.85 + busy * (0.75 + grown * 0.35));
       });
 
+      grown += (power - grown) * Math.min(1, dt * 9);
       red += (rage - red) * Math.min(1, dt * 5);
       const pulse = red > 0.6 ? Math.sin(clock * 12) * 0.08 : 0;
       skin.color.copy(SKIN).lerp(RED, Math.min(1, red * 0.92 + pulse));
+      palm.color.copy(skin.color);
+      palm.emissive.copy(GLOW).multiplyScalar(grown * grown * (0.55 + (kit.reducedMotion ? 0 : Math.sin(clock * 16) * 0.2)));
       crease.color.copy(skin.color).multiplyScalar(0.62);
       skin.emissive.copy(RED).multiplyScalar(red * 0.16);
 
       const talk = shoutLeft > 0 ? 0.55 + 0.45 * Math.abs(Math.sin(clock * 24)) : 0.12;
       open += (talk * (shoutLeft > 0 ? shoutForce : 1) - open) * Math.min(1, dt * 26);
       mouth.scale.set(1 + open * 0.28 + joy * 0.4, 0.3 + open * 1.45, 1);
-      head.scale.setScalar(1 + red * 0.14 + open * 0.07);
+      // He swells sideways more than up, so that he stays in the picture. A lost round blows him up like a balloon.
+      const swell = boil * (1 + (kit.reducedMotion ? 0 : Math.sin(clock * 47) * 0.05));
+      head.scale.set(1 + red * 0.3 + open * 0.08 + swell * 0.7, 1 + red * 0.12 + open * 0.06 + swell * 0.3, 1 + red * 0.2 + open * 0.07 + swell * 0.5);
       head.rotation.x = -open * 0.16 + swing * 0.1;
       head.rotation.z = Math.sin(clock * 31) * 0.05 * shaking * (shoutLeft > 0 ? 1.6 : 0.6);
       head.position.x = Math.sin(clock * 43) * 0.03 * shaking;

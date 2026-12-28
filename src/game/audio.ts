@@ -5,13 +5,19 @@ import type { Kit } from '../platform/kit/types';
 import type { DishKind } from './rules';
 
 export interface Sound {
-  update(state: { playing: boolean; through: number; rage: number }): void;
+  update(state: { playing: boolean; through: number; rage: number; course: number }): void;
   /** Shouts the text as so many angry syllables. */
   shout(text: string, rage: number): void;
   cry(kind: DishKind): void;
   slap(combo: number, close: boolean): void;
   whiff(): void;
   splat(): void;
+  /** The ceiling is not happy. */
+  rumble(): void;
+  /** One cow, from a height. */
+  boom(): void;
+  /** The last order complains, lower than any steak. */
+  moan(): void;
   crash(): void;
   ding(): void;
   end(won: boolean): void;
@@ -98,10 +104,10 @@ export function createSound(kit: Kit): Sound {
   let step = 0;
   let beatAt = 0;
   return {
-    update({ playing, through, rage }) {
+    update({ playing, through, rage, course }) {
       const now = ctx.currentTime;
       fryGain.gain.setTargetAtTime(0.018 + rage * 0.04, now, 0.3);
-      const gap = 60 / (126 + through * 44) / 2;
+      const gap = 60 / (126 + through * 40 + course * 9) / 2;
       if (!playing) { beatAt = now + 0.05; step = 0; return; }
       if (beatAt < now - 0.5) beatAt = now;
       // Pots, pans and a double bass, quicker as the round goes on.
@@ -115,6 +121,10 @@ export function createSound(kit: Kit): Sound {
         if (beat === 2 || beat === 6) hiss('bandpass', 1900, 1300, beatAt, 0.11, 0.24);
         if (through > 0.3 || beat % 2 === 1) hiss('highpass', 7500, 7000, beatAt, 0.035, 0.09);
         if (beat === 3 || beat === 7 || (through > 0.6 && beat % 2 === 1)) tone('square', beat === 3 ? 1240 : 1660, beat === 3 ? 1230 : 1650, beatAt, 0.06, 0.028);
+        // The farm joins in: somebody clucking off the beat, then a cowbell, then something heavy overhead.
+        if (course >= 1 && (beat === 3 || beat === 6)) tone('square', 700, 1050, beatAt, 0.05, 0.03);
+        if (course >= 2 && beat % 2 === 0) { tone('square', 562, 556, beatAt, 0.11, 0.05); tone('square', 845, 838, beatAt, 0.09, 0.035); }
+        if (course >= 3 && beat % 4 === 0) tone('sine', 82, 34, beatAt, 0.3, 0.5);
         step += 1;
         beatAt += gap;
       }
@@ -150,7 +160,13 @@ export function createSound(kit: Kit): Sound {
     },
     cry(kind) {
       const now = ctx.currentTime + 0.01;
-      if (kind === 'chicken') {
+      if (kind === 'flock') {
+        // Three of them, not together.
+        for (let i = 0; i < 6; i += 1) { const up = 560 + Math.random() * 500; tone('square', up, up * 1.6, now + i * 0.06 + Math.random() * 0.03, 0.07, 0.05); }
+      } else if (kind === 'shark') {
+        tone('sawtooth', 92, 58, now, 0.34, 0.24, 0.05);
+        for (let i = 0; i < 3; i += 1) hiss('bandpass', 2400, 900, now + 0.12 + i * 0.11, 0.05, 0.4);
+      } else if (kind === 'chicken') {
         for (let i = 0; i < 3; i += 1) tone('square', 620 + i * 60, 980 + i * 160, now + i * 0.09, 0.07, 0.055);
         tone('square', 780, 1500, now + 0.29, 0.16, 0.065);
       } else if (kind === 'fish') {
@@ -187,6 +203,37 @@ export function createSound(kit: Kit): Sound {
       hiss('lowpass', 1300, 180, now, 0.2, 0.7);
       tone('sine', 340, 90, now, 0.14, 0.3);
       tone('square', 1900, 1880, now + 0.03, 0.05, 0.03);
+    },
+    rumble() {
+      const now = ctx.currentTime + 0.01;
+      hiss('lowpass', 90, 320, now, 1.9, 0.9, 1.2);
+      for (let i = 0; i < 9; i += 1) tone('sine', 70 + i * 6, 40, now + i * 0.2, 0.22, 0.2 + i * 0.03);
+      tone('triangle', 1500, 260, now + 1.3, 0.75, 0.12, 0.2);
+    },
+    boom() {
+      const now = ctx.currentTime + 0.002;
+      tone('sine', 120, 24, now, 0.7, 1.0, 0.002);
+      hiss('lowpass', 900, 70, now, 0.5, 1.0, 0.002);
+      for (let i = 0; i < 6; i += 1) tone('triangle', 1400 + Math.random() * 2600, 1200, now + 0.03 + Math.random() * 0.25, 0.2, 0.07);
+    },
+    moan() {
+      const now = ctx.currentTime + 0.01;
+      for (const [pitch, loud] of [[74, 0.34], [111, 0.2]]) {
+        const buzz = ctx.createOscillator();
+        buzz.type = 'sawtooth';
+        buzz.frequency.setValueAtTime(pitch * 0.85, now);
+        buzz.frequency.linearRampToValueAtTime(pitch * 1.3, now + 0.35);
+        buzz.frequency.linearRampToValueAtTime(pitch * 0.7, now + 1.3);
+        const mouth = ctx.createBiquadFilter();
+        mouth.type = 'lowpass';
+        mouth.Q.value = 6;
+        mouth.frequency.setValueAtTime(220, now);
+        mouth.frequency.linearRampToValueAtTime(1000, now + 0.4);
+        mouth.frequency.linearRampToValueAtTime(240, now + 1.3);
+        buzz.connect(mouth).connect(envelope(now, 0.1, 1.4, loud));
+        buzz.start(now);
+        buzz.stop(now + 1.5);
+      }
     },
     crash() {
       const now = ctx.currentTime + 0.002;

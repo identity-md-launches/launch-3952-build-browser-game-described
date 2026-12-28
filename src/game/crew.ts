@@ -2,7 +2,7 @@
 // throw the food over their shoulders, and three diners who should never get it.
 import * as THREE from 'three';
 import type { Kit } from '../platform/kit/types';
-import { addBall, addBox, addEyes, addTube, matte } from './parts';
+import { addBall, addBox, addEyes, addTube, bake, matte } from './parts';
 import { CHEF_Z, LANES } from './rules';
 import { cloth, mottled } from './textures';
 
@@ -11,6 +11,8 @@ export interface Chefs {
   serve(lane: number): void;
   /** A dish came back into his head. */
   bonk(lane: number): void;
+  /** Something heavy landed: everybody leaves the floor. */
+  jump(): void;
   update(dt: number, fear: number): void;
 }
 
@@ -49,15 +51,20 @@ export function buildChefs(kit: Kit, scene: THREE.Scene): Chefs {
       addBall(arm, skin, 0, -0.54, 0, 0.14);
       return arm;
     });
+    bake(group, [mouth, ...drops]);
     scene.add(group);
     return { group, head, mouth, drops, hat, arms, thrown: 9, hit: 9, seed: i * 2.1 };
   });
   let clock = 0;
+  let aloft = 9;
   return {
+    jump() { aloft = 0; for (const chef of chefs) chef.hit = 0; },
     serve(lane) { chefs[lane].thrown = 0; },
     bonk(lane) { chefs[lane].hit = 0; },
     update(dt, fear) {
       clock += dt;
+      aloft += dt;
+      const air = Math.sin(Math.min(1, aloft / 0.45) * Math.PI) * 0.7;
       for (const chef of chefs) {
         chef.thrown += dt;
         chef.hit += dt;
@@ -66,7 +73,7 @@ export function buildChefs(kit: Kit, scene: THREE.Scene): Chefs {
         const shiver = kit.reducedMotion ? 0 : Math.sin(clock * 38 + chef.seed) * (0.012 + fear * 0.03);
         chef.group.scale.set(1 + hit * 0.25, 1 - hit * 0.42 + toss * 0.08 - fear * 0.06, 1 + hit * 0.2);
         chef.group.rotation.set(hit * 0.35 - toss * 0.2, Math.sin(clock * 1.7 + chef.seed) * 0.22, shiver + Math.sin(hit * 14) * 0.2 * hit);
-        chef.group.position.y = toss * 0.12;
+        chef.group.position.y = toss * 0.12 + air;
         chef.head.rotation.set(0, Math.sin(clock * 2.3 + chef.seed) * 0.35 * (1 - hit), 0);
         // The hat goes up when he is hit and comes back down on his head.
         const flight = Math.min(1, chef.hit / 0.75);
@@ -122,6 +129,7 @@ export function buildDiners(kit: Kit, scene: THREE.Scene): Diners {
     const mouth = addBox(person, dark, 0, 1.15, 0.28, 0.26, 0.07, 0.05, 0.02);
     addBox(person, hairs[i], 0, 1.7, -0.04, 0.74, 0.22, 0.62, 0.1);
     if (i === 1) for (const side of [-1, 1]) addBox(person, hairs[i], side * 0.38, 1.35, -0.06, 0.14, 0.75, 0.5, 0.06);
+    bake(table, [mouth]);
     scene.add(table);
     return { table, person, skin, mouth, sick: 0, ill: false, seed: i * 1.9 };
   });

@@ -3,14 +3,14 @@
 import * as THREE from 'three';
 import type { Kit } from '../platform/kit/types';
 import { DINER_FLOOR } from './crew';
-import { addBall, addBox, addTube, matte } from './parts';
+import { addBall, addBox, addEyes, addSpike, addTube, bake, matte } from './parts';
 import { END_Z, LANES, PASS_TOP, SPAWN_Z, ZONE_Z } from './rules';
-import { cloth, handPad, sign, steel, tiles } from './textures';
+import { cloth, handPad, mottled, sign, steel, stencil, tiles } from './textures';
 
 export interface Kitchen {
-  /** heat: 0 to 1, how angry the room is. hot: the lane a slap would hit now, or -1. */
-  update(dt: number, heat: number, hot: number): void;
-  /** Lights the lane pad for a moment after a slap. */
+  /** heat: 0 to 1, how angry the room is. hot: the lane a slap would hit now, 3 for all, or -1. wild: 0 to 1, how far the food is out of hand. */
+  update(dt: number, heat: number, hot: number, wild: number): void;
+  /** Lights the lane pad for a moment after a slap, or all of them for lane 3, and the sign with it. */
   strike(lane: number): void;
 }
 
@@ -77,10 +77,21 @@ export function buildKitchen(kit: Kit, scene: THREE.Scene): Kitchen {
   addBox(scene, wallSkin, 0, 6.3, WALL_Z, 26, 1.6, 0.42, 0.04);
   for (const side of [-1, 1]) addBox(scene, wood, side * 3.85, 3, WALL_Z + 0.05, 0.28, 6, 0.6, 0.05);
   addBox(scene, wood, 0, 5.45, WALL_Z + 0.05, 8, 0.3, 0.6, 0.05);
-  const board = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 0.72), matte(0xffffff, 0.7, sign(kit, 'DINING ROOM', '#14342b', '#ffe9b8')));
+  // The name of the place, lit up over the door.
+  const lit = sign(kit, "IT'S RAW", '#3a0508', '#fff0c8');
+  const neon = new THREE.MeshStandardMaterial({ color: 0xffffff, map: lit, emissive: 0xffffff, emissiveMap: lit, emissiveIntensity: 0.6, roughness: 0.5 });
+  const board = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 0.72), neon);
   // On the beam, so that on an upright phone it hangs below the kit's top row and not behind it.
   board.position.set(0, 5.3, WALL_Z + 0.42);
   scene.add(board);
+
+  // And on the step under it, either side of him, for the views that crop the door.
+  const plaque = new THREE.MeshStandardMaterial({ map: lit, emissive: 0xffffff, emissiveMap: lit, emissiveIntensity: 0.25, roughness: 0.5 });
+  for (const side of [-1, 1]) {
+    const low = new THREE.Mesh(new THREE.PlaneGeometry(2.3, 0.72), plaque);
+    low.position.set(side * 2.55, 0.95, WALL_Z + 0.08);
+    scene.add(low);
+  }
 
   // The pass.
   const length = SPAWN_Z + 0.5 - END_Z + 0.25;
@@ -89,6 +100,15 @@ export function buildKitchen(kit: Kit, scene: THREE.Scene): Kitchen {
   addBox(scene, metalDark, 0, 0.46, middle, 4.1, 0.86, length - 0.4, 0.05);
   for (const side of [-1, 1]) addBox(scene, metalDark, side * 2.24, PASS_TOP + 0.03, middle, 0.08, 0.1, length, 0.03);
   for (const x of [-0.675, 0.675]) addBox(scene, metalDark, x, PASS_TOP + 0.004, middle, 0.035, 0.012, length - 0.3, 0.004);
+
+  // And again on the steel, where every plate slides over it: the sign is out of the picture on a phone on its side.
+  const name = new THREE.Mesh(
+    new THREE.PlaneGeometry(3.9, 1.75).rotateX(-Math.PI / 2),
+    new THREE.MeshStandardMaterial({ map: stencil(kit, "IT'S RAW"), transparent: true, roughness: 0.55, depthWrite: false }),
+  );
+  name.position.set(0, PASS_TOP + 0.008, 0.85);
+  name.receiveShadow = true;
+  scene.add(name);
 
   // One hand print per lane, where a dish can be slapped.
   const print = handPad(kit);
@@ -125,6 +145,27 @@ export function buildKitchen(kit: Kit, scene: THREE.Scene): Kitchen {
     }
   }
 
+  // Dinner looks out of the pots, one more of them every few seconds.
+  const pale = matte(0xffffff, 0.45, mottled(kit, '#f6b9a6', '#d4705f', 90));
+  const eyeWhite = matte(0xffffff, 0.2);
+  const eyeDark = matte(0x15100e, 0.25);
+  const yellow = matte(0xf6a21a, 0.5);
+  const scarlet = matte(0xe02a1c, 0.5);
+  const guests = pots.map((pot, i) => {
+    const guest = new THREE.Group();
+    addTube(guest, pale, 0, 0.1, 0, 0.13, 0.7);
+    addBall(guest, pale, 0, 0.5, 0, 0.25, 0.24, 0.24);
+    addEyes(guest, eyeWhite, eyeDark, 0.57, 0.2, 0.13, 0.11, 0.42);
+    const bill = addSpike(guest, yellow, 0, 0.46, 0.32, 0.08, 0.22);
+    bill.rotation.x = Math.PI / 2;
+    for (let k = 0; k < 3; k += 1) addBall(guest, scarlet, 0, 0.74, 0.1 - k * 0.1, 0.06, 0.1, 0.07);
+    bake(guest);
+    guest.visible = false;
+    guest.position.set(pot.position.x, 0, pot.position.z);
+    scene.add(guest);
+    return { guest, up: 0, turn: pot.position.x > 0 ? -0.9 : 0.9, order: (i * 3) % pots.length };
+  });
+
   // Light: a warm key with the shadows, a red rim that grows with his temper, a bright dining room.
   scene.add(new THREE.HemisphereLight(0xfff1dc, 0x6a3a30, 1.15));
   const key = new THREE.DirectionalLight(0xffe6c4, 2.5);
@@ -150,18 +191,31 @@ export function buildKitchen(kit: Kit, scene: THREE.Scene): Kitchen {
   scene.add(temper);
 
   let clock = 0;
+  let buzz = 0;
   return {
-    strike(lane) { pads[lane].glow = 1; },
-    update(dt, heat, hot) {
+    strike(lane) {
+      pads.forEach((pad, i) => { if (lane === 3 || lane === i) pad.glow = 1; });
+      buzz = 1;
+    },
+    update(dt, heat, hot, wild) {
       clock += dt;
+      buzz = Math.max(0, buzz - dt * 4);
+      neon.emissiveIntensity = 0.55 + heat * 0.35 + buzz * (kit.reducedMotion ? 0.2 : 0.8);
+      for (const one of guests) {
+        const want = wild * (guests.length + 0.5) > one.order + 1 ? 1 : 0;
+        one.up += (want - one.up) * Math.min(1, dt * 7);
+        one.guest.visible = one.up > 0.02;
+        one.guest.position.y = 0.95 + one.up * 0.72 + Math.sin(clock * 6 + one.order) * 0.07 * one.up;
+        one.guest.rotation.set(0, one.turn + Math.sin(clock * 3 + one.order * 2) * 0.5, Math.sin(clock * 9 + one.order) * 0.12);
+      }
       pads.forEach((pad, i) => {
-        const want = i === hot ? 1 : 0;
+        const want = i === hot || hot === 3 ? 1 : 0;
         pad.glow = Math.max(want, pad.glow - dt * 5);
         pad.material.opacity = 0.62 + pad.glow * 0.38;
         pad.material.color.copy(idlePad).lerp(hotPad, pad.glow);
       });
-      flames.forEach((flame, i) => { flame.scale.set(1, 0.8 + Math.sin(clock * 17 + i * 1.3) * 0.25 + heat * 1.5, 1); });
-      pots.forEach((pot, i) => { pot.rotation.z = Math.sin(clock * 21 + i) * (0.012 + heat * 0.03); });
+      flames.forEach((flame, i) => { flame.scale.set(1, 0.8 + Math.sin(clock * 17 + i * 1.3) * 0.25 + heat * 1.5 + wild * 1.1, 1 + wild * 0.3); });
+      pots.forEach((pot, i) => { pot.rotation.z = Math.sin(clock * 21 + i) * (0.012 + heat * 0.03 + wild * 0.05); });
       temper.intensity = heat * (22 + (kit.reducedMotion ? 0 : Math.sin(clock * 9) * 7));
     },
   };

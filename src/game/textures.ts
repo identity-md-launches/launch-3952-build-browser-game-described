@@ -103,6 +103,76 @@ export function beef(kit: Kit): THREE.CanvasTexture {
   });
 }
 
+/** A white cow with black patches. */
+export function cowhide(kit: Kit): THREE.CanvasTexture {
+  return draw(kit, 256, 256, (pen) => {
+    pen.fillStyle = '#fbf6ee';
+    pen.fillRect(0, 0, 256, 256);
+    pen.fillStyle = '#221b1a';
+    for (let i = 0; i < 9; i += 1) {
+      const x = (i % 3) * 86 + 20 + Math.random() * 44;
+      const y = Math.floor(i / 3) * 86 + 20 + Math.random() * 44;
+      for (let k = 0; k < 5; k += 1) {
+        pen.beginPath();
+        pen.ellipse(x + Math.random() * 30 - 15, y + Math.random() * 30 - 15, 10 + Math.random() * 14, 8 + Math.random() * 12, Math.random() * 3, 0, Math.PI * 2);
+        pen.fill();
+      }
+    }
+  });
+}
+
+/** A comic burst: a jagged star, white inside a yellow one. */
+export function burstStar(kit: Kit): THREE.CanvasTexture {
+  return draw(kit, 256, 256, (pen) => {
+    pen.clearRect(0, 0, 256, 256);
+    const star = (outer: number, inner: number, fill: string): void => {
+      pen.beginPath();
+      for (let i = 0; i < 24; i += 1) {
+        const far = i % 2 === 0 ? outer * (0.82 + ((i * 7) % 5) * 0.045) : inner;
+        const turn = (i / 24) * Math.PI * 2;
+        pen.lineTo(128 + Math.cos(turn) * far, 128 + Math.sin(turn) * far);
+      }
+      pen.closePath();
+      pen.fillStyle = fill;
+      pen.fill();
+    };
+    star(126, 74, '#ff7a1a');
+    star(108, 60, '#ffe04a');
+    star(74, 40, '#ffffff');
+  });
+}
+
+/** A thin bright ring that fades to nothing on both sides. */
+export function shockRing(kit: Kit): THREE.CanvasTexture {
+  return draw(kit, 256, 256, (pen) => {
+    const fade = pen.createRadialGradient(128, 128, 84, 128, 128, 126);
+    fade.addColorStop(0, 'rgba(255,255,255,0)');
+    fade.addColorStop(0.7, 'rgba(255,255,255,0.9)');
+    fade.addColorStop(1, 'rgba(255,255,255,0)');
+    pen.fillStyle = fade;
+    pen.fillRect(0, 0, 256, 256);
+  });
+}
+
+/** The name of the place, stencilled on the steel of the pass and worn by plates. */
+export function stencil(kit: Kit, text: string): THREE.CanvasTexture {
+  return draw(kit, 1024, 420, (pen) => {
+    pen.clearRect(0, 0, 1024, 420);
+    pen.font = "900 380px Impact, 'Arial Black', sans-serif";
+    pen.textAlign = 'center';
+    pen.textBaseline = 'middle';
+    pen.fillStyle = '#c4151a';
+    pen.fillText(text, 512, 222, 990);
+    pen.globalCompositeOperation = 'destination-out';
+    for (let i = 0; i < 260; i += 1) {
+      pen.globalAlpha = 0.15 + Math.random() * 0.5;
+      pen.fillRect(Math.random() * 1024, Math.random() * 420, 1 + Math.random() * 3, 10 + Math.random() * 60);
+    }
+    pen.globalAlpha = 1;
+    pen.globalCompositeOperation = 'source-over';
+  });
+}
+
 /** Fish scales. */
 export function scales(kit: Kit): THREE.CanvasTexture {
   return repeat(draw(kit, 128, 128, (pen) => {
