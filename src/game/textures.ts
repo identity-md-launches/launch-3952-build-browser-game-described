@@ -208,6 +208,24 @@ export function sign(kit: Kit, text: string, paper: string, ink: string): THREE.
   });
 }
 
+/** A notice for the wall: two small lines and one enormous word. */
+export function board(kit: Kit, lines: [string, string], big: string, paper: string, ink: string): THREE.CanvasTexture {
+  return draw(kit, 640, 384, (pen) => {
+    pen.fillStyle = paper;
+    pen.fillRect(0, 0, 640, 384);
+    pen.strokeStyle = ink;
+    pen.lineWidth = 14;
+    pen.strokeRect(16, 16, 608, 352);
+    pen.fillStyle = ink;
+    pen.textAlign = 'center';
+    pen.textBaseline = 'middle';
+    pen.font = "900 58px Impact, 'Arial Black', sans-serif";
+    lines.forEach((line, i) => pen.fillText(line, 320, 72 + i * 58, 560));
+    pen.font = "900 200px Impact, 'Arial Black', sans-serif";
+    pen.fillText(big, 320, 262, 540);
+  });
+}
+
 /** The mark on the pass where a dish can be slapped: one big hand print on a warning patch. */
 export function handPad(kit: Kit): THREE.CanvasTexture {
   return draw(kit, 256, 448, (pen) => {

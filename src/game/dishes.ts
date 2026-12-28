@@ -335,6 +335,9 @@ export function buildDishes(kit: Kit, scene: THREE.Scene): Dishes {
         portion.scale.setScalar(plate.size);
         shadow.visible = plate.state !== 'escaped';
         shadow.scale.setScalar(Math.max(0.5, 1 - plate.y * 0.35));
+        // A chef throws it over his shoulder: up, down on the steel with a squash, and off it goes.
+        const thrown = plate.state === 'coming' && !plate.giant ? Math.min(1, plate.age / 0.3) : 1;
+        if (thrown < 1) lift.position.y += Math.sin(thrown * Math.PI) * 0.7;
         if (plate.giant) {
           // Rump first, so what he slaps is the back of a cow. She squashes when she lands and at every slap.
           const landed = plate.state === 'coming' && plate.y <= 0 ? Math.max(0, 1 - plate.age / 0.35) : 0;
@@ -353,7 +356,11 @@ export function buildDishes(kit: Kit, scene: THREE.Scene): Dishes {
           lift.scale.set(1 + flat * 0.55, 1 - flat * 0.5, 1 + flat * 0.2);
         } else if (plate.push > 0) lift.rotation.set(plate.push * 0.05, 0, Math.sin(clock * 40) * plate.push * 0.02);
         else if (plate.hop >= 0) lift.rotation.set(0, 0, Math.sin(plate.hop * Math.PI * 2) * 0.35);
-        else lift.rotation.z = Math.sin(clock * 17 + seed) * 0.045;
+        else {
+          lift.rotation.z = Math.sin(clock * 17 + seed) * 0.045 + (1 - thrown) * 0.5;
+          const squash = plate.state === 'coming' && thrown >= 1 ? Math.max(0, 1 - (plate.age - 0.3) / 0.22) : 0;
+          lift.scale.set(1 + squash * 0.3, 1 - squash * 0.35, 1 + squash * 0.3);
+        }
       },
     };
   };

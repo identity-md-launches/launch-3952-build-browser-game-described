@@ -1,4 +1,4 @@
-# It's Raw: design and validation (stage 2)
+# It's Raw: design and validation (stage 3, finished)
 
 Every dish coming down the pass is still alive. You are Gordon: slide to its lane and slap it
 back at the chefs before it reaches the dining room. Three through and the round is over; last
@@ -7,7 +7,7 @@ until the last order, which is an entire cow. It is still only slapping.
 
 All source is in `src/game`. The title card, buttons, meters and counters belong to the
 protected kit (`src/platform`) and are used as they are. Install, run and rebuild are in
-`README.md`: `npm install`, `npm run dev`, `npm run build` (writes `dist/`).
+`README.md`: `npm install`, `npm run dev`, `npm run build` (writes `dist/`), `npx vite preview` (serves the built `dist/`).
 
 ## Files
 
@@ -19,6 +19,7 @@ protected kit (`src/platform`) and are used as they are. Install, run and rebuil
 | `gordon.ts`, `crew.ts`, `dishes.ts`, `parts.ts` | Characters built from simple shapes, joined per material |
 | `kitchen.ts`, `textures.ts` | Room, lights, signs, generated surfaces |
 | `effects.ts`, `bits.ts` | The star, ring and flash of a hit; juice, steam, confetti |
+| `glow.ts` | Bloom on whatever is brighter than white, and the guard that drops it on a slow machine |
 | `view.ts` | The fixed camera and how it fits each screen |
 | `captions.ts`, `audio.ts` | The shouting, seen and heard; music and effects |
 
@@ -43,11 +44,42 @@ Slapping needs the dish on the hand-print pads and within 0.82 of him.
 - Ranks go by score alone: Donkey 0, Idiot Sandwich 600, Assistant to the Potato 2500, Microwave Operator 7000,
   Livestock Negotiator 14000, Sous Chef, Barely 27000, Head Chef 38000.
 
+Every event has a motion, a sound and a caption:
+
+| Event | Motion | Sound | Caption |
+| --- | --- | --- | --- |
+| Dish served | thrown over a chef's shoulder, lands with a squash | its own cry | BWAK! / BLUB! / MOO! / DUN DUN! |
+| He moves | leans, kicks up dust | clogs squeal | SKRRT! (at most every 2.4 s) |
+| Slap | see below | crack, weight, a note that climbs with the streak | points and a shout |
+| Slap at nothing | swing and a puff | whoosh | SWISH! and THAT WAS AIR! |
+| Lane change | hop | its cry | FLOP! / CHOMP! |
+| Dish hits a chef | he folds, his hat flies | splat | BONK! / OW, CHEF! |
+| Plate through | red light, notice jumps, pans swing, screaming rings | shout, crash, diner is sick | shout, RAW PLATE 1 OF 3, BLEURGH! |
+| New course | pans swing | bell | shout and a notice line |
+| Cow | rumble, drop, squash, flies over the camera | boom, moan | one word a slap |
+| Round lost | head swells | falling notes, a donkey | DONKEY!!! |
+| Round won | he dances, confetti | fanfare | FINALLY! SOME GOOD FOOD! |
+
+Behind the title he works through the first course by himself, without effects sound, captions or camera shake.
+With reduce motion on, the title stands still.
+
 What answers a slap: a star, a ring and a flash of light, juice, the dish flattened, the pads and the sign lit, a
 camera jump, a 0.035 s hold, a number, a slap sound that climbs with the streak, and a shout. A slap at nothing
 gets a puff and "SWISH!".
 
+The room is dark teal tile and red checks so that pale food, white letters and a red face stand out. The pass is the
+brightest surface. On the back wall: sauces, swinging pans, "DAYS WITHOUT RAW CHICKEN 0" and "TODAY'S SPECIAL RAW".
+
 The name IT'S RAW is lit over the door, on two plaques either side of him, and stencilled on the pass.
+
+## Sound
+
+All of it is generated in `audio.ts`, through a compressor and a soft limiter into `kit.audio.out`.
+
+- Bed: frying all the time, and an original eight-bar galop for tuba, spoons and drums. 132 to about 197 beats a minute
+  through the round; a cluck, a cowbell and a heavier drum join with the courses; up one key with every plate let through;
+  a kettle whistle after the second. The title, a win and a loss each get a slow version of the same tune.
+- Voice: a buzz through three mouth shapes, one burst per syllable of the caption, higher and louder with rage.
 
 ## Colors
 
@@ -61,6 +93,8 @@ The name IT'S RAW is lit over the door, on two plaques either side of him, and s
 | Letter outline | `#1a0606` | `captions.ts` |
 | Gordon, calm to furious | `#f0b48c` to `#f0220f` | `gordon.ts` |
 | Hands on a streak | glow `#ff8a10` | `gordon.ts` |
+| Noises made by the food | `#cfe9ff`, sick `#a8f07a` | `index.ts` |
+| Walls / floor / pass | `#5f9c94` / `#b5a68f` and `#82231f` / `#aab4bd` | `kitchen.ts` |
 | Lane pads, idle / in reach | `#ffa200` / `#ffff50` | `kitchen.ts` |
 | Signs / stencil | `#fff0c8` on `#3a0508` / `#c4151a` | `kitchen.ts`, `textures.ts` |
 | Hit star | `#ff7a1a`, `#ffe04a`, `#ffffff` | `textures.ts` |
@@ -72,7 +106,7 @@ A miss is never shown by red alone: it has words, a count, a falling diner, the 
 - Kit screens use the kit's own type. The game adds only the words.
 - Shouts: `Impact, Haettenschweiler, 'Arial Black', 'Arial Narrow Bold', sans-serif`, weight 900, capitals, on one to
   three rows broken where the letters come out largest. Up to 160 px, or 210 px for a miss or a word to the cow.
-- Hints 17 to 30 px and score pops 18 to 34 px, by the width of the free area.
+- Hints 17 to 30 px, score pops 18 to 34 px, noises 15 to 25 px, by the width of the free area.
 - No font is downloaded, so the shout face differs between systems.
 
 ## Components on the kit's display
@@ -89,7 +123,8 @@ A miss is never shown by red alone: it has words, a count, a falling diner, the 
 `view.ts` finds the nearest camera distance that keeps his hair, his full walk and the chefs in the
 picture. Upright views look down more steeply and leave room above him for the shout and below for the read-outs.
 Drawn text is placed each frame from `kit.hud.layout().free`, clipped to it, and kept off his face, whose size is
-read back from the model because it swells. Score pops move up out of each other's way.
+read back from the model because it swells. The shout takes its room first, then the hint, then points, then noises. Each looks for the nearest free row off the
+shout, his face and the others, and a word with no room is not drawn. Words land oversized only as far as they fit.
 
 | Kit shape | Shout | Title and end screens |
 | --- | --- | --- |
@@ -98,41 +133,49 @@ read back from the model because it swells. Score pops move up out of each other
 | short | beside him, on the side with more room | he moves right of the card |
 
 Reduce motion turns off camera shake and jumps, the slap hold, caption rattle and slam, trembling and pulsing, dims
-the hit flash, and sends the cow up and away instead of at the camera.
+the hit flash and the red light, nearly stops the swinging pans, and sends the cow up and away instead of at the camera.
+
+## Performance
+
+Room and characters are joined per material and the flames are one instanced mesh: 143 to 310 draw calls and up to about 148,000
+triangles a frame. Low quality has no shadows, no glow and fewer particles. Glow is dropped for the rest of the visit when the
+frame rate stays under about 34 a second for 2.5 s; the kit lowers the resolution by itself.
 
 ## Validation
 
-Worker-side results for the final source, unless a row says otherwise. The verifier does not repeat them.
+Worker-side results for the final source. The verifier does not repeat them. Rounds were run on the built page in headless
+Chromium, frame by frame at 60 steps a second, with scripted input events.
 
 | Check | Result |
 | --- | --- |
-| `npm run build` (publisher's source check, then Vite) | pass |
-| `npx tsc --noEmit` | pass, no errors |
-| `round.ts` alone in Node, 6 scripted players, 100 rounds each | every round ended. Without the end pause: idle 12.5 s, others 14.6 to 47.4 s. Won: idle 0%, average player 58%, good player 100%. All seven ranks were reached, and rank never falls as score rises |
-| Whole rounds of the built page in headless Chromium, stepped frame by frame, scripted key events | won rounds 46.2 to 47.7 s from Play to end screen, idle round 15.2 s, each with score and rank; no page errors |
-| Touch in the same page, scripted pointer events: stick, Slap button, pause, resume | each worked |
-| Play again | starts a fresh round (score 0, health 1) |
-| Screenshots at 1280x720, 390x844 and 844x390 | inspected; faults below fixed. Title at 390 and 1440, mains and the cow at every size or two of the three, dessert, the loss and the end screen at 1280 only. Some were taken on builds just before the last wording and caption fixes |
-| Design probe (`taste.mjs`) at 320, 390 and 1440 | 14 of 16 pass; the 2 failures are listed under limits |
-| Most draw calls in a frame / scene triangles | 436 / about 115,000 |
+| `npm run build` (publisher's source check, then Vite), `npx tsc --noEmit` | pass, no errors |
+| Whole rounds with arrow keys and F, A/D and Space, mouse, touch stick and Slap button, controller stick with A and trigger, and with reduce motion | each ends in a rank; no page errors |
+| Idle round | lost, 15.4 s from Play to end card |
+| Menus | Enter to start, settings, controls, pause, resume, quit to title, play again: each worked, fresh round each time |
+| Every drawn word on every frame, 6 rounds at 1280x720, 390x844 and 844x390 | about 65,000 words: none off the view, on a kit piece or on another word |
+| Screenshots at the three sizes, title to end card; upright also at low quality, 320x568 and with glow dropped | inspected; faults below fixed |
+| Sound, rendered offline from `audio.ts` | never silent on any screen, peak 0.76 of 1, nothing clips. Slap peak raised from 0.22 to 0.74 |
+| Network | the page asked for nothing but its own files |
+| Script time a frame | median 1.0 ms, 99th percentile 7.7 ms |
+| Slow-machine guard | 15 full-screen passes a frame at 40 a second, 0 after a few seconds at 22 a second |
+| Design probe (`taste.mjs`) at 320, 390 and 1440, with the 3D scene drawn | 14 of 16 pass. `share` fails for the missing page metadata, `chrome` for the border and shadow on the kit's own title card; both are in protected files |
 
 Better Interface review, by domain:
 
 | Domain | Coverage | Found and fixed |
 | --- | --- | --- |
-| Accessibility | Checked: keyboard, touch, cues beyond color, reduce motion | hit flash too bright on the pass (`effects.ts`) |
-| Layout | Checked at three sizes, title also at 320 | score pops covered each other (`captions.ts`); plate count and cow pops covered his face (`index.ts`); last shout stayed behind the end card (`index.ts`) |
-| Writing | Checked | objective still said "Slap it back!" after the round (`index.ts`) |
-| Typography | Checked | shout too small on an upright phone (`captions.ts`, `view.ts`) |
-| Colors | Checked by eye; the probe measured the kit's text. Text over the 3D view has a dark outline and was not measured | none |
-| UI | Checked | the cow had no meter (`index.ts`); the last cow did not fill the pass (`dishes.ts`) |
+| Accessibility | Checked: keyboard, touch, controller, cues beyond color, reduce motion | flash bleached the cow (`effects.ts`, `glow.ts`) |
+| Layout | Checked at three sizes, title and play also at 320 | plate count ran into the shout, BIGGER HANDS covered his face, oversized words left the screen (`captions.ts`, `index.ts`); wall notices sat behind the kit's read-outs (`kitchen.ts`) |
+| Writing | Checked | last word of the briefing stood alone on a phone; "Full service" wrapped on the end card (`index.ts`) |
+| Typography | Checked | none |
+| Colors | Checked by eye, and the probe on the kit's text. Text over the 3D view has a dark outline and was not measured | kit read-outs were pale on pale tiles (`kitchen.ts`) |
+| UI | Checked | title scene stood still (`index.ts`) |
 
 Limits:
 
-- `index.html` is protected and the publisher replaces it, so the page has no favicon, description, `og:title`
-  or `og:image`. The probe's `share` check fails for that. Its `chrome` check fails on the kit's title card.
-- No graphics card on the build machine: frame rate on real hardware is not measured. Screenshots of play were taken
-  at reduced resolution, and the probe ran with the 3D drawing switched off so that it could finish in its time limit.
-- How the sound comes across was not checked by ear. A controller was not tested in this stage.
+- `index.html` is protected and the publisher replaces it, so the page has no favicon, description, `og:title` or `og:image`.
+- No graphics card on the build machine, so 30 frames a second on a real laptop is not measured. In software drawing the glow
+  makes a frame about 40% dearer than in stage 2, which is why it is dropped on a slow machine.
+- Sound was measured, not heard. Touch, mouse and controller were scripted events, not devices.
 - Difficulty was tuned with scripted players, not people.
 - The kit logs one Three.js notice about a renamed shadow setting. It comes from `src/platform`.

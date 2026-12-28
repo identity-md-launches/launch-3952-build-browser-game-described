@@ -42,6 +42,7 @@ export function createEffects(kit: Kit, scene: THREE.Scene): Effects {
     return cards;
   };
   const stars = deck(burstStar(kit), 5, 0xffffff);
+  for (const star of stars) star.material.color.multiplyScalar(1.2);
   const rings = deck(shockRing(kit), 9, 0xffd8a0);
   let nextStar = 0;
   let nextRing = 0;
@@ -69,8 +70,10 @@ export function createEffects(kit: Kit, scene: THREE.Scene): Effects {
       nextStar = (nextStar + 1) % stars.length;
       ring(at, 0.02, 0.26, 0.8 * size, 3 * size, false);
       flash.position.copy(at);
-      flash.position.y += 0.6;
-      bright = (kit.reducedMotion ? 7 : 17) * Math.min(2, size);
+      // Held off a little, and further from something as big and white as a cow, so that it lights and does not bleach.
+      flash.position.y += 0.9 + size * 0.5;
+      flash.position.z += 0.6;
+      bright = kit.reducedMotion ? 4 : 10;
     },
     scream(at, count) { for (let i = 0; i < count; i += 1) ring(at, i * 0.13, 0.55, 0.5, 7 + count, false); },
     thump(at) { for (let i = 0; i < 3; i += 1) ring(at, i * 0.08, 0.5, 2, 9, true); },

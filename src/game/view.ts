@@ -81,7 +81,7 @@ export function createView(kit: Kit): View {
       shot.to.set(0, AIM_Y, z);
       shot.from.set(0, AIM_Y + back * distance, z + up * distance);
       slide = half * aspect * distance * 0.42;
-      lift = (half * distance * 0.27) / back;
+      lift = (half * distance * 0.33) / back;
     },
     aside(on) { away = on ? 1 : 0; },
     shake(force) { if (!kit.reducedMotion) trauma = Math.min(1, trauma + force); },

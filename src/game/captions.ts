@@ -14,6 +14,7 @@ const SLAPPED: Record<DishKind, string[]> = {
   cow: ["THAT'S A WHOLE COW!", 'IT HAS A NAME TAG!', "IT'S CHEWING!", "THAT'S A PET!"],
 };
 const SHOVED: string[] = ['DID IT JUST MOO?!', 'IT HAS HORNS!', 'STAY DOWN!'];
+const WHIFFED: string[] = ['THAT WAS AIR!', 'HIT THE FOOD!', 'WHAT WAS THAT?!'];
 const BOWLED: string[] = ['TWO FOR ONE!', 'TAKE THAT ONE TOO!', 'ALL OF IT! RAW!'];
 const STRIKE: string[] = ['ALL OF THEM! OUT!', 'STRIKE!!!', 'THE WHOLE FARM! OUT!'];
 const COURSE: string[] = ['SEND IT BACK!', "THEY'RE GETTING BIGGER!", "IT'S A WHOLE FARM!", 'WHAT IS THAT NOISE?!'];
@@ -30,18 +31,24 @@ const MISSED: string[][] = [
 ];
 const COW_IN = 'THE COW HAS A TABLE!!!';
 
-export type Shout = DishKind | 'shoved' | 'bowled' | 'strike' | 'missed' | 'lost' | 'cowmissed' | 'won' | 'course' | 'cowdrop' | 'cowslap';
+export type Shout = DishKind | 'whiffed' | 'shoved' | 'bowled' | 'strike' | 'missed' | 'lost' | 'cowmissed' | 'won' | 'course' | 'cowdrop' | 'cowslap';
 
 /** Where his head is in the view, 0 to 1 across and down. */
-export interface Face { left: number; right: number; top: number }
+export interface Face { left: number; right: number; top: number; bottom: number }
 
-interface Pop { text: string; x: number; y: number; age: number; color: string; /** How far it has been moved up to stand clear of the others. */ lift: number }
+/** small: the noise something made, which gives way to anything that matters more. */
+interface Pop { text: string; x: number; y: number; age: number; color: string; small: boolean; /** How far it has been moved to stand clear of the rest. */ lift: number }
+
+interface Box { left: number; right: number; top: number; bottom: number }
+const touches = (a: Box, b: Box): boolean => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+/** Where a small word looks for room, in rows of its own height: where it is, then up and down by turns. */
+const TRIES: number[] = [0, -1, 1, -2, 2, -3, 3, -4, 4, -5, 5];
 
 export interface Captions {
   /** Returns what was shouted, so the voice can say as many syllables. count: which miss, course or slap this is. */
   shout(kind: Shout, count: number): string;
   /** A small number or word at a place in the view, 0 to 1 across and down. */
-  pop(text: string, x: number, y: number, color: string): void;
+  pop(text: string, x: number, y: number, color: string, small?: boolean): void;
   /** face: his head, which a shout never covers. hint: what to do to the dish in reach and where it is, or null. */
   draw(dt: number, layout: HudLayout, rage: number, face: Face, hint: { text: string; x: number; y: number } | null): void;
   /** Nothing on the screen and nothing waiting: at the start of a round, and under the end screen. */
@@ -107,6 +114,7 @@ export function createCaptions(kit: Kit): Captions {
       word = kind === 'cowslap';
       if (kind === 'missed') line = pick(MISSED[Math.min(MISSED.length, Math.max(1, count)) - 1]);
       else if (kind === 'shoved') line = pick(SHOVED);
+      else if (kind === 'whiffed') line = pick(WHIFFED);
       else if (kind === 'bowled') line = pick(BOWLED);
       else if (kind === 'won') line = 'FINALLY! SOME GOOD FOOD!';
       else if (kind === 'strike') line = pick(STRIKE);
@@ -122,9 +130,10 @@ export function createCaptions(kit: Kit): Captions {
       tilt = (Math.random() < 0.5 ? -1 : 1) * (0.03 + Math.random() * 0.03);
       return line;
     },
-    pop(text, x, y, color) {
+    pop(text, x, y, color, small = false) {
+      if (small && pops.length > 3) return;
       if (pops.length > 6) pops.shift();
-      pops.push({ text, x, y, age: 0, color, lift: 0 });
+      pops.push({ text, x, y, age: 0, color, small, lift: 0 });
     },
     clear() {
       pops.length = 0;
@@ -151,47 +160,18 @@ export function createCaptions(kit: Kit): Captions {
       pen.textAlign = 'center';
       pen.textBaseline = 'middle';
 
-      if (hint) {
-        const size = Math.max(17, Math.min(30, wide * 0.055));
-        pen.font = `900 ${size}px ${FACE}`;
-        const half = pen.measureText(hint.text).width / 2 + size * 0.4;
-        const x = Math.min(right - half, Math.max(left + half, hint.x * layout.width));
-        const y = Math.min(bottom - size, Math.max(top + size, hint.y * layout.height));
-        letters(pen, hint.text, x, y, size, '#ffe04a');
-      }
-      const size = Math.max(18, Math.min(34, wide * 0.06));
-      const placed: Array<{ x: number; y: number; half: number }> = [];
-      for (let i = pops.length - 1; i >= 0; i -= 1) {
-        const pop = pops[i];
-        pop.age += dt;
-        if (pop.age > 0.9) { pops.splice(i, 1); continue; }
-        pen.font = `900 ${size}px ${FACE}`;
-        const half = pen.measureText(pop.text).width / 2 + size * 0.2;
-        const x = Math.min(right - half, Math.max(left + half, pop.x * layout.width));
-        const y = Math.min(bottom - size, Math.max(top + size, pop.y * layout.height - pop.age * 60 - pop.lift));
-        // The newest stands where it happened. Older ones it would cover move up out of its way.
-        const hit = placed.find((other) => Math.abs(other.x - x) < other.half + half && Math.abs(other.y - y) < size * 1.1);
-        if (hit) pop.lift += Math.max(0, y - hit.y + size * 1.12);
-        placed.push({ x, y: hit ? Math.min(y, hit.y - size * 1.12) : y, half });
-        const own = placed[placed.length - 1];
-        if (own.y < top + size * 0.6) continue;
-        // Each one lands oversized and settles.
-        const grow = kit.reducedMotion ? 1 : 1 + Math.max(0, 0.1 - pop.age) * 5;
-        pen.globalAlpha = Math.min(1, (0.9 - pop.age) * 4);
-        letters(pen, pop.text, own.x, own.y, size * grow, pop.color);
-      }
-      pen.globalAlpha = 1;
+      // The shout has first call on the room, so it is measured before anything is drawn. On an upright phone it
+      // goes over his head; in a wide view on the wall beside him, on the side with more of it. Never on his face.
+      const head: Box = { left: face.left * layout.width, right: face.right * layout.width, top: face.top * layout.height, bottom: face.bottom * layout.height };
+      const taken: Box[] = [head];
+      let shouting: { rows: string[]; big: number; x: number; y: number; slam: number } | null = null;
       if (age < span) {
-        // The shout, slammed in and shaken, bigger with his temper. On an upright phone it has the room over
-        // his head; in a wide view it goes on the wall beside him, on the side with more of it. Never on his face.
-        const faceLeft = face.left * layout.width;
-        const faceRight = face.right * layout.width;
         let boxLeft = left;
         let boxRight = right;
-        let boxBottom = top + Math.max(60, face.top * layout.height - top - 6);
+        let boxBottom = top + Math.max(60, head.top - top - 6);
         if (layout.shape !== 'upright') {
-          if (age <= dt) onLeft = faceLeft - left > right - faceRight;
-          if (onLeft) boxRight = faceLeft - 8; else boxLeft = faceRight + 8;
+          if (age <= dt) onLeft = head.left - left > right - head.right;
+          if (onLeft) boxRight = head.left - 8; else boxLeft = head.right + 8;
           boxBottom = top + tall * (layout.shape === 'short' ? 0.8 : 0.5);
         }
         // An upright phone has so little room that he uses nearly all of it from the start.
@@ -201,12 +181,72 @@ export function createCaptions(kit: Kit): Captions {
         // The tilt and the outline need a little of the room.
         const { rows, size: fits } = rowsFor(pen, line, roomWide * 0.86, roomTall * 0.84);
         const big = Math.min(word || bad ? 210 : 160, fits) * Math.min(1, loud);
-        const slam = age < 0.09 && !kit.reducedMotion ? 1 + (0.09 - age) * 4 : 1;
+        const x = (boxLeft + boxRight) / 2;
+        const y = (top + boxBottom) / 2;
+        pen.font = `900 ${big}px ${FACE}`;
+        const halfWide = Math.max(...rows.map((text) => pen.measureText(text).width)) / 2 + big * 0.1;
+        const halfTall = (rows.length * big * 1.04) / 2;
+        const lean = Math.abs(tilt);
+        // It lands oversized, but never by more than the room there is, and it holds the space it lands in.
+        const wideNow = halfWide + halfTall * lean;
+        const tallNow = halfTall + halfWide * lean;
+        const most = Math.min((x - left) / wideNow, (right - x) / wideNow, (y - top) / tallNow, (bottom - y) / tallNow);
+        const slam = age < 0.09 && !kit.reducedMotion ? Math.max(1, Math.min(most, 1 + (0.09 - age) * 4)) : 1;
+        const reachWide = wideNow * slam;
+        const reachTall = tallNow * slam;
+        taken.push({ left: x - reachWide, right: x + reachWide, top: y - reachTall, bottom: y + reachTall });
+        shouting = { rows, big, x, y, slam };
+      }
+
+      /** The nearest free row to where a word wants to be, or null if there is none. */
+      const settle = (half: number, size: number, x: number, y: number): number | null => {
+        for (const step of TRIES) {
+          const at = y + step * size * 1.12;
+          const box: Box = { left: x - half, right: x + half, top: at - size * 0.56, bottom: at + size * 0.56 };
+          if (box.top < top || box.bottom > bottom || taken.some((other) => touches(box, other))) continue;
+          taken.push(box);
+          return at;
+        }
+        return null;
+      };
+
+      if (hint) {
+        const size = Math.max(17, Math.min(30, wide * 0.055));
+        pen.font = `900 ${size}px ${FACE}`;
+        const half = pen.measureText(hint.text).width / 2 + size * 0.4;
+        const x = Math.min(right - half, Math.max(left + half, hint.x * layout.width));
+        const y = settle(half, size, x, Math.min(bottom - size, Math.max(top + size, hint.y * layout.height)));
+        if (y !== null) letters(pen, hint.text, x, y, size, '#ffe04a');
+      }
+      // The newest stands nearest to where it happened, and what a slap earned comes before the noises.
+      for (const small of [false, true]) {
+        const size = Math.max(small ? 15 : 18, Math.min(small ? 25 : 34, wide * (small ? 0.045 : 0.06)));
+        const life = small ? 0.7 : 0.9;
+        for (let i = pops.length - 1; i >= 0; i -= 1) {
+          const pop = pops[i];
+          if (pop.small !== small) continue;
+          pop.age += dt;
+          if (pop.age > life) { pops.splice(i, 1); continue; }
+          pen.font = `900 ${size}px ${FACE}`;
+          // Each one lands oversized and settles.
+          const grow = kit.reducedMotion ? 1 : 1 + Math.max(0, 0.1 - pop.age) * 5;
+          const half = Math.min(wide / 2, (pen.measureText(pop.text).width / 2 + size * 0.2) * grow);
+          const x = Math.min(right - half, Math.max(left + half, pop.x * layout.width));
+          const wish = Math.min(bottom - size, Math.max(top + size, pop.y * layout.height - pop.age * 60 + pop.lift));
+          const y = settle(half, size * grow, x, wish);
+          if (y === null) continue;
+          pop.lift += y - wish;
+          pen.globalAlpha = Math.min(1, (life - pop.age) * 9);
+          letters(pen, pop.text, x, y, size * grow, pop.color);
+        }
+      }
+      pen.globalAlpha = 1;
+      if (shouting) {
+        // Slammed in and shaken, bigger with his temper.
+        const { rows, big, slam } = shouting;
         const rattle = kit.reducedMotion ? 0 : (bad ? 5 : 2) * (0.4 + rage) * Math.max(0, 1 - age / span);
-        const x = (boxLeft + boxRight) / 2 + Math.sin(clock * 71) * rattle;
-        const y = (top + boxBottom) / 2 + Math.cos(clock * 59) * rattle;
         pen.globalAlpha = Math.min(1, (span - age) * 7);
-        pen.translate(x, y);
+        pen.translate(shouting.x + Math.sin(clock * 71) * rattle, shouting.y + Math.cos(clock * 59) * rattle);
         pen.rotate(tilt);
         pen.scale(slam, slam);
         rows.forEach((text, i) => letters(pen, text, 0, (i - (rows.length - 1) / 2) * big * 1.04, big, bad ? '#ff3b24' : word ? '#ffe04a' : rage > 0.5 ? '#ffb02e' : '#ffffff'));

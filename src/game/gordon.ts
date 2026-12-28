@@ -28,7 +28,7 @@ export interface Gordon {
   update(state: GordonState): void;
   reset(): void;
   /** How much room his head takes now: half its width and the top of his hair. */
-  size(): { half: number; top: number };
+  size(): { half: number; top: number; chin: number };
 }
 
 export const GORDON_Z = -3.75;
@@ -131,7 +131,7 @@ export function buildGordon(kit: Kit): Gordon {
   return {
     group,
     ear: (side, out) => out.set(side * 0.95 * head.scale.x, 2.15 + 0.8 * head.scale.y, 0).add(group.position),
-    size: () => ({ half: Math.max(1.5, 0.95 * head.scale.x), top: 2.15 + 2.2 * head.scale.y }),
+    size: () => ({ half: Math.max(1.5, 0.95 * head.scale.x), top: 2.15 + 2.2 * head.scale.y, chin: 2.15 }),
     slap(x, z) {
       slapAge = 0;
       slapArm = x > group.position.x + 0.05 ? 1 : x < group.position.x - 0.05 ? 0 : 1 - slapArm;
