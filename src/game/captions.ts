@@ -17,7 +17,7 @@ const SHOVED: string[] = ['DID IT JUST MOO?!', 'IT HAS HORNS!', 'STAY DOWN!'];
 const WHIFFED: string[] = ['THAT WAS AIR!', 'HIT THE FOOD!', 'WHAT WAS THAT?!'];
 const BOWLED: string[] = ['TWO FOR ONE!', 'TAKE THAT ONE TOO!', 'ALL OF IT! RAW!'];
 const STRIKE: string[] = ['ALL OF THEM! OUT!', 'STRIKE!!!', 'THE WHOLE FARM! OUT!'];
-const COURSE: string[] = ['SEND IT BACK!', "THEY'RE GETTING BIGGER!", "IT'S A WHOLE FARM!", 'WHAT IS THAT NOISE?!'];
+const COURSE: string[] = ['SEND IT BACK!', "THEY'RE GETTING BIGGER!", "IT'S A WHOLE FARM!", 'WHAT IS THAT NOISE?!', 'NOT MORE OF THEM?!'];
 /** Said to the cow, one word for every slap (COW_SLAPS in rules.ts). */
 const SPEECHES: string[] = [
   'CHEF THIS STEAK IS SO RAW IT IS STILL GIVING MILK!!!',
@@ -30,8 +30,9 @@ const MISSED: string[][] = [
   ['GET OUT!!!', 'SHUT IT DOWN!!!'],
 ];
 const COW_IN = 'THE COW HAS A TABLE!!!';
+const COW_STAYS = 'FINE! SHE CAN STAY!';
 
-export type Shout = DishKind | 'whiffed' | 'shoved' | 'bowled' | 'strike' | 'missed' | 'lost' | 'cowmissed' | 'won' | 'course' | 'cowdrop' | 'cowslap';
+export type Shout = DishKind | 'whiffed' | 'shoved' | 'bowled' | 'strike' | 'missed' | 'lost' | 'cowmissed' | 'cowstays' | 'won' | 'course' | 'cowdrop' | 'cowslap';
 
 /** Where his head is in the view, 0 to 1 across and down. */
 export interface Face { left: number; right: number; top: number; bottom: number }
@@ -120,13 +121,14 @@ export function createCaptions(kit: Kit): Captions {
       else if (kind === 'strike') line = pick(STRIKE);
       else if (kind === 'lost') line = 'DONKEY!!!';
       else if (kind === 'cowmissed') line = COW_IN;
+      else if (kind === 'cowstays') line = COW_STAYS;
       else if (kind === 'course') line = COURSE[Math.min(COURSE.length - 1, count)];
       else if (kind === 'cowdrop') { line = 'WHO ORDERED THE COW?!'; speech = pick(SPEECHES).split(' '); }
       else if (kind === 'cowslap') line = speech[Math.min(speech.length - 1, Math.max(0, count))] ?? 'RAW!';
       else line = pick(SLAPPED[kind]);
       before = line;
       age = 0;
-      span = bad || kind === 'won' ? 1.7 : kind === 'course' || kind === 'cowdrop' ? 1.5 : 1.05;
+      span = bad || kind === 'won' || kind === 'cowstays' ? 1.7 : kind === 'course' || kind === 'cowdrop' ? 1.5 : 1.05;
       tilt = (Math.random() < 0.5 ? -1 : 1) * (0.03 + Math.random() * 0.03);
       return line;
     },

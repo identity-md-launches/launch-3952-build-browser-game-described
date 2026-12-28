@@ -36,16 +36,21 @@ export const TOUGH: Record<DishKind, number> = { chicken: 1, fish: 1, steak: 2, 
 /** When each course starts, in seconds. It is one mechanic all the way: the food only gets sillier. */
 export const COURSES: number[] = [0, 12, 24];
 /** Nothing new is served after this, so that the pass is empty when the last order lands on it. */
-export const LAST_SERVE = 37.2;
-export const RUMBLE_AT = 38.6;
-/** The last order: one entire cow, as wide as the pass. */
-export const COW_AT = 40.4;
+export const LAST_SERVE = 34.2;
+export const RUMBLE_AT = 35.6;
+/** The last order: one entire cow, as wide as the pass. Early enough that two slaps a second send her back before the bell. */
+export const COW_AT = 37.4;
 export const COW_FALL = 0.55;
 export const COW_Z = -0.95;
 export const COW_SPEED = 0.62;
 export const COW_SHOVE = 0.3;
 /** Slower than a plate, so that every slap gets its word heard. */
 export const COW_COOLDOWN = 0.27;
+/** Once she is dealt with, the pass fills up again until the bell: how long after, and the last moment worth starting. */
+export const SECONDS_AFTER = 0.9;
+export const SECONDS_BY = 42.5;
+/** The last dish that can still reach his hands before the bell leaves now. */
+export const SECONDS_LAST_SERVE = 43.9;
 /** One word of the last speech for every slap. */
 export const COW_SLAPS = 11;
 export const COW_POINTS = 2000;
@@ -122,8 +127,8 @@ export const RANKS: Rank[] = [
   { name: 'Assistant to the Potato', from: 2500, verdict: 'The potato has asked for someone else.' },
   { name: 'Microwave Operator', from: 7000, verdict: 'You may press Start. Do not press anything else.' },
   { name: 'Livestock Negotiator', from: 14000, verdict: 'He only called you a donkey twice.' },
-  { name: 'Sous Chef, Barely', from: 27000, verdict: 'He nodded. Grown chefs wept.' },
-  { name: 'Head Chef', from: 38000, verdict: 'He tasted it. He smiled. Nobody will believe you.' },
+  { name: 'Sous Chef, Barely', from: 22000, verdict: 'He nodded. Grown chefs wept.' },
+  { name: 'Head Chef', from: 33000, verdict: 'He tasted it. He smiled. Nobody will believe you.' },
 ];
 
 export function rankFor(score: number): Rank {

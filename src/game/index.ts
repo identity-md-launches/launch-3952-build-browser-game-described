@@ -8,7 +8,7 @@
 // in crew.ts, the room in kitchen.ts, the flash of a hit in effects.ts and
 // bits.ts, the glow in glow.ts, the shouting in captions.ts and audio.ts.
 import * as THREE from 'three';
-import type { Game, GameDefinition, InputState, Kit } from '../platform/kit/types';
+import type { Game, GameDefinition, HudLayout, InputState, Kit } from '../platform/kit/types';
 import { createSound, SILENT, type Mood, type Sound } from './audio';
 import { createBits } from './bits';
 import { createCaptions, type Face, type Shout } from './captions';
@@ -30,15 +30,15 @@ const PARTY: number[] = [0xffe04a, 0xff5a36, 0xffffff, 0x36a05a, 0x2f7fd0];
 /** What sending back this many dishes with one slap is called. */
 const VOLLEY: string[] = ['', '', 'DOUBLE!', 'TRIPLE!', 'QUADRUPLE!', 'STAMPEDE!'];
 /** What the kit's notice line says as each course goes out. */
-const MENU: string[] = ['', 'Mains: bigger, some with teeth', 'Dessert: the whole farm', 'Last order: one cow'];
+const MENU: string[] = ['', 'Mains: bigger, some with teeth', 'Dessert: the whole farm', 'Last order: one cow', 'Second helpings, until the bell'];
 /** The noise each kind makes as it is thrown on the pass, in the letters it deserves. */
 const NOISE: Record<DishKind, string> = { chicken: 'BWAK!', fish: 'BLUB!', steak: 'MOO!', flock: 'BWAK BWAK!', shark: 'DUN DUN!', cow: 'MOOOO!' };
 /** What it says as it changes lane, and as it lands on a chef. */
 const LEAP: Record<DishKind, string> = { chicken: 'HOP!', fish: 'FLOP!', steak: 'HUP!', flock: 'HOP!', shark: 'CHOMP!', cow: 'HUP!' };
 const BONKS: string[] = ['BONK!', 'SPLAT!', 'OW, CHEF!', 'SORRY, CHEF!', 'CLANG!'];
 const SOUND_WORD = '#cfe9ff';
-/** Seconds between the last thing that happens and the end screen. */
-const LOST_PAUSE = 2.9;
+/** Seconds between the last thing that happens and the end screen. A player who does nothing is on it within 15 seconds of Play. */
+const LOST_PAUSE = 2.3;
 const WON_PAUSE = 2;
 /** How long the kitchen shakes before the cow. */
 const RUMBLE = 1.9;
@@ -80,6 +80,8 @@ function setup(kit: Kit): Game {
   let heading = 0;
   let skidShown = 0;
   let encore = 0;
+  /** The kit's display as it was when the end screen came up. */
+  let card: HudLayout | null = null;
 
   /** Jolts of the camera belong to play. Behind the title they would shake what is being read. */
   const jolt = (shake: number, punch: number): void => { if (!demo) { view.shake(shake); view.punch(punch); } };
@@ -261,7 +263,7 @@ function setup(kit: Kit): Game {
     // His head swells through the last pause of a lost round and goes down again behind the end screen.
     const boil = lost && !ended ? 1 - Math.max(0, endIn) / LOST_PAUSE : 0;
     const power = lost ? 0 : (round.multiplier() - 1) / (MAX_MULTIPLIER - 1);
-    gordon.update({ x: round.x, rage, dt, joy: round.cow === 'sent' ? 1 : 0, power, boil });
+    gordon.update({ x: round.x, rage, dt, joy: round.won && round.cow === 'sent' ? 1 : 0, power, boil });
     view.close(boil);
     chefs.update(dt, Math.max(rage, round.over ? 0 : courseAt(round.time) * 0.25));
     diners.update(dt);
@@ -332,7 +334,9 @@ function setup(kit: Kit): Game {
     ended = true;
     captions.clear();
     const rank = rankFor(round.score);
-    const why = !round.won ? 'Three raw plates got through.' : round.cow === 'sent' ? 'You sent back an entire cow.' : 'The cow got a table.';
+    const why = !round.won ? 'Three raw plates got through.' : round.cow === 'sent' ? 'You sent back an entire cow.' : round.cow === 'through' ? 'The cow got a table.' : 'The cow is still on the pass.';
+    // Its timer would run out behind the end screen, and look like the player leaving it.
+    kit.hud.say('');
     kit.end({
       won: round.won,
       title: rank.name,
@@ -341,10 +345,19 @@ function setup(kit: Kit): Game {
         { label: 'Sent back alive', value: String(round.returned) },
         { label: 'Bowled over', value: String(round.bowls) },
         { label: 'Longest streak', value: String(round.bestCombo) },
-        { label: 'The cow', value: round.cow === 'sent' ? 'Sent back' : round.cow === 'through' ? 'Got a table' : 'Not met' },
+        { label: 'The cow', value: round.cow === 'sent' ? 'Sent back' : round.cow === 'through' ? 'Got a table' : round.cow === 'here' ? 'Still there' : 'Not met' },
         { label: 'Lasted', value: round.won ? `${ROUND_SECONDS} s` : `${Math.min(ROUND_SECONDS, Math.floor(round.time))} s` },
       ],
     });
+    card = kit.hud.layout();
+  };
+
+  /** The kit does not say when the player goes from the end screen to the title. It measures its display again then, and otherwise only when the view changes size. */
+  const leftCard = (): boolean => {
+    const now = kit.hud.layout();
+    const left = card !== null && now !== card && now.width === card.width && now.height === card.height;
+    card = now;
+    return left;
   };
 
   /** An empty pass and a calm man. */
@@ -423,7 +436,7 @@ function setup(kit: Kit): Game {
       // A slap stops everything for two frames, which is what makes it land.
       freeze -= dt;
       const pace = freeze > 0 ? 0.12 : 1;
-      round.step(dt * pace, input.move.x / pace, input.look.x, slap);
+      round.step(dt, input.move.x, input.look.x, slap, pace);
       if (!round.over) skid(dt, input.move.x);
       if (round.over && !wasOver) {
         endIn = round.won ? WON_PAUSE : LOST_PAUSE;
@@ -431,7 +444,10 @@ function setup(kit: Kit): Game {
         if (round.won) {
           cheerIn = 0.55;
           const kept = MAX_MISSES - round.misses;
-          captions.pop(`${kept} TO SPARE! +${kept * SPARE_POINTS}`, 0.5, 0.62, '#ffe04a');
+          captions.pop(`TIME! ${kept} TO SPARE! +${kept * SPARE_POINTS}`, 0.5, 0.62, '#ffe04a');
+          sound.ding();
+          kitchen.sway(0.6);
+          for (const color of PARTY) bits.burst(spot.set(0, PASS_TOP + 1.6, -1), color, kit.quality === 'low' ? 6 : 14, 8, 0.1);
         }
       }
       show(dt * pace);
@@ -442,7 +458,7 @@ function setup(kit: Kit): Game {
       // The last word of the speech is heard out before he says anything nice.
       if (cheerIn > 0) {
         cheerIn -= dt;
-        if (cheerIn <= 0) shout(round.cow === 'sent' ? 'won' : 'cowmissed', true);
+        if (cheerIn <= 0) shout(round.cow === 'sent' ? 'won' : round.cow === 'through' ? 'cowmissed' : 'cowstays', true);
       }
       if (round.over && !ended) {
         // The last thing he has to say, with his head as big as it gets.
@@ -455,7 +471,7 @@ function setup(kit: Kit): Game {
       glow.watch(dt);
       view.aside(true);
       quietFor -= dt;
-      if (!demo && !ended) { demo = true; sound = SILENT; clean(); }
+      if (!demo && (!ended || leftCard())) { demo = true; sound = SILENT; clean(); }
       if (demo) {
         freeze -= dt;
         perform(dt * (freeze > 0 ? 0.12 : 1));

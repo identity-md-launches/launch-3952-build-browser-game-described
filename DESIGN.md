@@ -1,9 +1,9 @@
 # It's Raw: design and validation (stage 3, finished)
 
 Every dish coming down the pass is still alive. You are Gordon: slide to its lane and slap it
-back at the chefs before it reaches the dining room. Three through and the round is over; last
-45 seconds and you are ranked from Donkey to Head Chef. The food gets bigger, faster and sillier
-until the last order, which is an entire cow. It is still only slapping.
+back at the chefs before it reaches the dining room. Three through and the round is over; the
+bell goes at 45 seconds and you are ranked from Donkey to Head Chef. The food gets bigger, faster and sillier
+until an entire cow lands on the pass. It is still only slapping.
 
 All source is in `src/game`. The title card, buttons, meters and counters belong to the
 protected kit (`src/platform`) and are used as they are. Install, run and rebuild are in
@@ -32,17 +32,21 @@ Slapping needs the dish on the hand-print pads and within 0.82 of him.
 | --- | --- | --- |
 | 0 to 12 | Starters | chicken; fish (changes lane once); steak with horns (two slaps) |
 | 12 to 24 | Mains | shark (changes lane twice), tower of three chickens, queues of two in one lane |
-| 24 to 37 | Dessert | whole cows on plates, queues of three, chickens looking out of every pot |
-| 38.6 | Rumble | the kitchen shakes, nothing is served |
-| 40.4 to about 45 | Last order | one cow across all three lanes, 11 slaps, one shouted word for each |
+| 24 to 34 | Dessert | whole cows on plates, queues of three, chickens looking out of every pot |
+| 35.6 | Rumble | the kitchen shakes, nothing is served |
+| 37.4 | Last order | one cow across all three lanes, 11 slaps, one shouted word for each. Landing, she throws anything left off the pass |
+| Cow gone, before 42.5 | Second helpings | the pass fills up again until the bell |
+| 45 | Bell | play and scoring stop, whatever is on the pass. Each plate kept pays once, then the rank |
 
 - Food grows to 1.5 times its size while the plate stays the same. Dishes go from about 1.7 s apart to 0.6 s.
 - One slap sends back a whole queue: Double, Triple, Quadruple, Stampede.
 - Every sixth slap in a row his hands grow and the score multiplies, up to x4. A miss or a slap at nothing resets it.
-- After a miss he screams, everything on the pass slides back up it, and for 2 to 3 s nothing moves.
+- After a miss he screams, everything on the pass slides back up it, and for about 2 s nothing moves.
+- The clock runs in real seconds: the hold of a slap slows the food, not the time. Dishes still flying after the bell earn nothing.
+- A player who does nothing loses the third plate at 11.4 s and is on the end screen at 13.7 s.
 - A slap is 100 for the first three kinds and 200 for the later ones, +50 when late. The cow adds 2000, each plate kept adds 1000.
 - Ranks go by score alone: Donkey 0, Idiot Sandwich 600, Assistant to the Potato 2500, Microwave Operator 7000,
-  Livestock Negotiator 14000, Sous Chef, Barely 27000, Head Chef 38000.
+  Livestock Negotiator 14000, Sous Chef, Barely 22000, Head Chef 33000.
 
 Every event has a motion, a sound and a caption:
 
@@ -57,8 +61,9 @@ Every event has a motion, a sound and a caption:
 | Plate through | red light, notice jumps, pans swing, screaming rings | shout, crash, diner is sick | shout, RAW PLATE 1 OF 3, BLEURGH! |
 | New course | pans swing | bell | shout and a notice line |
 | Cow | rumble, drop, squash, flies over the camera | boom, moan | one word a slap |
+| Second helpings | pans swing | bell | NOT MORE OF THEM?! and a notice line |
 | Round lost | head swells | falling notes, a donkey | DONKEY!!! |
-| Round won | he dances, confetti | fanfare | FINALLY! SOME GOOD FOOD! |
+| Bell at 45 | confetti, pans swing; he dances if the cow went back | bell, fanfare | TIME! 3 TO SPARE! and FINALLY! SOME GOOD FOOD! / FINE! SHE CAN STAY! / THE COW HAS A TABLE!!! |
 
 Behind the title he works through the first course by himself, without effects sound, captions or camera shake.
 With reduce motion on, the title stands still.
@@ -143,14 +148,18 @@ frame rate stays under about 34 a second for 2.5 s; the kit lowers the resolutio
 
 ## Validation
 
-Worker-side results for the final source. The verifier does not repeat them. Rounds were run on the built page in headless
+Worker-side results. The rows on the idle round, the bell, the end screen, the build and the design probe were run again on the final
+source, at low quality; the others are from the build before the round was cut to exactly 45 seconds. The verifier does not repeat them. Rounds were run on the built page in headless
 Chromium, frame by frame at 60 steps a second, with scripted input events.
 
 | Check | Result |
 | --- | --- |
 | `npm run build` (publisher's source check, then Vite), `npx tsc --noEmit` | pass, no errors |
 | Whole rounds with arrow keys and F, A/D and Space, mouse, touch stick and Slap button, controller stick with A and trigger, and with reduce motion | each ends in a rank; no page errors |
-| Idle round | lost, 15.4 s from Play to end card |
+| Idle round | lost, 13.7 s from Play to end card at 1280x720, 390x844 and 844x390 |
+| Bell, whole rounds in the browser at the three sizes, slapping and moving on after 45 | clock stops at 45.0, spare plates paid once, score and place do not change after it, end card 2 s later |
+| Bell, 400 simulated rounds for each of 5 ways of playing | no round passes 45 s, no score after the end. Two slaps a second send the cow back at about 43 s |
+| End screen, then Title | the show starts afresh, score and progress 0; turning or resizing the end screen does not set it off |
 | Menus | Enter to start, settings, controls, pause, resume, quit to title, play again: each worked, fresh round each time |
 | Every drawn word on every frame, 6 rounds at 1280x720, 390x844 and 844x390 | about 65,000 words: none off the view, on a kit piece or on another word |
 | Screenshots at the three sizes, title to end card; upright also at low quality, 320x568 and with glow dropped | inspected; faults below fixed |
@@ -176,6 +185,7 @@ Limits:
 - `index.html` is protected and the publisher replaces it, so the page has no favicon, description, `og:title` or `og:image`.
 - No graphics card on the build machine, so 30 frames a second on a real laptop is not measured. In software drawing the glow
   makes a frame about 40% dearer than in stage 2, which is why it is dropped on a slow machine.
+- The kit does not tell the game when the player leaves the end screen for the title. `index.ts` sees it by the kit measuring its display again.
 - Sound was measured, not heard. Touch, mouse and controller were scripted events, not devices.
 - Difficulty was tuned with scripted players, not people.
 - The kit logs one Three.js notice about a renamed shadow setting. It comes from `src/platform`.

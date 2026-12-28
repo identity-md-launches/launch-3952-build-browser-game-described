@@ -1,10 +1,10 @@
 // The round itself: dishes slide down the pass, Gordon moves and slaps, three
-// through and it is over. Plain numbers only, so it can be read, tested and
+// through or 45 seconds and it is over. Plain numbers only, so it can be read, tested and
 // tuned without a picture. index.ts turns what happens here into a show.
 import {
   arrivalGap, BOWL_POINTS, CHEF_Z, CLOSE_POINTS, CLOSE_Z, COMBO_STEP, courseAt, COW_AT, COW_COOLDOWN, COW_FALL, COW_POINTS, COW_SHOVE,
   COW_SLAPS, COW_SPEED, COW_Z, dishSize, dishSpeed, EDGE, END_Z, LANES, LAST_SERVE, LOOK_SPEED, MAX_MISSES, MAX_MULTIPLIER, MOVE_SPEED,
-  pickKind, queueLength, REACH, ROUND_SECONDS, serveGap, SLAP_COOLDOWN, SPARE_POINTS, SPAWN_Z, TOUGH, WHIFF_COOLDOWN, WORTH, ZONE_Z,
+  pickKind, queueLength, REACH, ROUND_SECONDS, SECONDS_AFTER, SECONDS_BY, SECONDS_LAST_SERVE, serveGap, SLAP_COOLDOWN, SPARE_POINTS, SPAWN_Z, TOUGH, WHIFF_COOLDOWN, WORTH, ZONE_Z,
   type DishKind,
 } from './rules';
 
@@ -53,7 +53,7 @@ export interface RoundEvents {
   /** Back with the chefs, on somebody's head. */
   landed(plate: Plate): void;
   escaped(plate: Plate, misses: number): void;
-  /** A new course: 1, 2, or 3 for the rumble before the cow. */
+  /** A new course: 1, 2, 3 for the rumble before the cow, or 4 for what follows her. */
   course(now: number): void;
   /** The cow has come down on the pass. */
   dropped(plate: Plate): void;
@@ -81,7 +81,8 @@ export interface Round {
   target(): Plate | null;
   /** The next dish to deal with, in reach or not. */
   next(): Plate | null;
-  step(dt: number, moveX: number, lookX: number, slap: boolean): void;
+  /** pace: how fast things move, below 1 while a slap holds the picture. The clock and his feet do not slow down with it. */
+  step(dt: number, moveX: number, lookX: number, slap: boolean, pace?: number): void;
   reset(): void;
 }
 
@@ -97,6 +98,8 @@ export function createRound(events: RoundEvents): Round {
   let queued = 0;
   let restless = 0;
   let lastLane = 1;
+  /** Seconds since the cow was dealt with. */
+  let sinceCow = 0;
   /** The rest of a queue in one lane. */
   let queue: { kind: DishKind; lane: number; speed: number; size: number; left: number; wait: number } = { kind: 'chicken', lane: 0, speed: 1, size: 1, left: 0, wait: 0 };
 
@@ -121,7 +124,7 @@ export function createRound(events: RoundEvents): Round {
 
   const serve = (round: Round): boolean => {
     const through = round.time / ROUND_SECONDS;
-    const kind = pickKind(servedNow, course);
+    const kind = pickKind(servedNow, Math.min(course, 2));
     let lane = served === 0 ? 1 : Math.floor(Math.random() * LANES.length);
     // The second dish is always beside the first, so moving is learned at once.
     if (served === 1) lane = Math.random() < 0.5 ? 0 : 2;
@@ -134,7 +137,7 @@ export function createRound(events: RoundEvents): Round {
     }
     const size = dishSize(through);
     put(round, kind, lane, speed, size);
-    const more = queueLength(kind, course) - 1;
+    const more = queueLength(kind, Math.min(course, 2)) - 1;
     if (more > 0) queue = { kind, lane, speed, size, left: more, wait: 1.3 / speed };
     return true;
   };
@@ -198,6 +201,8 @@ export function createRound(events: RoundEvents): Round {
       plate.z += FLY_SPEED * dt;
       plate.y = Math.sin(Math.min(1, plate.age / 0.5) * Math.PI) * 0.75 + 0.1;
       plate.x += (LANES[plate.lane] - plate.x) * Math.min(1, dt * 8);
+      // After the bell what is in the air still flies, but it earns nothing.
+      if (round.over) return;
       for (const other of round.plates) {
         if (other.state !== 'coming' || other.giant || Math.abs(other.x - plate.x) > 0.7 || Math.abs(other.z - plate.z) > 0.55) continue;
         const points = (BOWL_POINTS + WORTH[other.kind] * plate.volley.hits) * round.multiplier();
@@ -240,7 +245,7 @@ export function createRound(events: RoundEvents): Round {
     if (plate.giant) round.cow = 'through';
     // He screams so hard that everything on the pass slides back up it and cowers. All of it by the same
     // distance, so that the dishes still arrive one after another.
-    round.rant = 1.6 + round.misses * 0.5;
+    round.rant = 1.3 + round.misses * 0.4;
     queue.left = 0;
     let room = 2.8;
     for (const other of round.plates) if (other.state === 'coming' && !other.giant) room = Math.min(room, SPAWN_Z - other.z);
@@ -253,13 +258,27 @@ export function createRound(events: RoundEvents): Round {
     if (plate.y > 0) {
       const fall = Math.min(1, plate.age / COW_FALL);
       plate.y = 7 * (1 - fall * fall);
-      if (fall >= 1) { plate.y = 0; plate.age = 0; events.dropped(plate); }
+      if (fall >= 1) {
+        plate.y = 0;
+        plate.age = 0;
+        // Whatever was still on the pass is thrown off it by her landing.
+        for (const other of round.plates) if (other.state === 'coming' && !other.giant) fling(other, { hits: 0 });
+        queue.left = 0;
+        events.dropped(plate);
+      }
       return;
     }
     plate.push = Math.max(0, plate.push - dt * 7);
     // She looks at everybody first. Then she starts to back up.
     if (plate.age > 0.5) plate.z -= plate.speed * dt;
     if (plate.z <= END_Z) letThrough(round, plate);
+  };
+
+  /** 45 seconds are up: whoever let fewer than three through has made it, whatever is still on the pass. */
+  const bell = (round: Round): void => {
+    round.over = true;
+    round.won = true;
+    round.score += (MAX_MISSES - round.misses) * SPARE_POINTS;
   };
 
   const round: Round = {
@@ -280,10 +299,15 @@ export function createRound(events: RoundEvents): Round {
       for (const plate of round.plates) if (plate.state === 'coming' && plate.push <= 0 && plate.y < 1.5 && (!best || plate.z < best.z)) best = plate;
       return best;
     },
-    step(dt, moveX, lookX, slap) {
+    step(seconds, moveX, lookX, slap, pace = 1) {
+      const dt = seconds * pace;
       if (!round.over) {
-        round.time += dt;
-        round.x += moveX * MOVE_SPEED * dt + lookX * LOOK_SPEED;
+        round.time = Math.min(ROUND_SECONDS, round.time + seconds);
+        // Before anything else, so that nothing done on the last frame counts.
+        if (round.time >= ROUND_SECONDS) bell(round);
+      }
+      if (!round.over) {
+        round.x += moveX * MOVE_SPEED * seconds + lookX * LOOK_SPEED;
         round.x = Math.min(EDGE, Math.max(-EDGE, round.x));
         // Left alone he settles square on to the nearest lane.
         restless = moveX !== 0 || lookX !== 0 ? 0.15 : restless - dt;
@@ -297,9 +321,10 @@ export function createRound(events: RoundEvents): Round {
         queued = slap ? 0.12 : queued - dt;
         if (queued > 0 && cooldown <= 0) { queued = 0; slapNow(round); }
         round.rant = Math.max(0, round.rant - dt);
-        const now = courseAt(round.time);
+        if ((round.cow === 'sent' || round.cow === 'through') && round.rant <= 0) sinceCow += dt;
+        const now = course === 4 || (sinceCow > SECONDS_AFTER && round.time < SECONDS_BY) ? 4 : courseAt(round.time);
         if (now !== course) { course = now; servedNow = 0; events.course(now); }
-        if (round.time < LAST_SERVE && round.rant <= 0) {
+        if (round.time < (course === 4 ? SECONDS_LAST_SERVE : LAST_SERVE) && round.rant <= 0) {
           if (queue.left > 0) {
             queue.wait -= dt;
             if (queue.wait <= 0) { put(round, queue.kind, queue.lane, queue.speed, queue.size); queue.left -= 1; queue.wait += 1.3 / queue.speed; }
@@ -308,7 +333,7 @@ export function createRound(events: RoundEvents): Round {
             if (serveIn <= 0) serveIn = serve(round) ? serveGap(round.time / ROUND_SECONDS) : 0.08;
           }
         }
-        if (round.cow === 'unmet' && round.time >= COW_AT && !round.plates.some((plate) => plate.state === 'coming')) drop(round);
+        if (round.cow === 'unmet' && round.time >= COW_AT) drop(round);
       }
       for (const plate of round.plates) {
         if (!round.over || plate.state !== 'coming') advance(round, plate, dt);
@@ -319,19 +344,13 @@ export function createRound(events: RoundEvents): Round {
         else if (plate.state === 'flung' && plate.z >= CHEF_Z) { round.plates.splice(i, 1); events.landed(plate); }
         else if (plate.state === 'escaped' && plate.age > 0.9) round.plates.splice(i, 1);
       }
-      if (round.over) return;
       if (round.misses >= MAX_MISSES) round.over = true;
-      else if (round.cow === 'sent' || round.cow === 'through') {
-        round.over = true;
-        round.won = true;
-        round.score += (MAX_MISSES - round.misses) * SPARE_POINTS;
-      }
     },
     reset() {
       round.plates.length = 0;
       round.time = 0; round.score = 0; round.combo = 0; round.bestCombo = 0; round.misses = 0; round.returned = 0; round.bowls = 0;
       round.x = 0; round.over = false; round.won = false; round.rant = 0; round.cow = 'unmet';
-      served = 0; servedNow = 0; course = 0; queue.left = 0; serveIn = 0.25; cooldown = 0; queued = 0; restless = 0; lastLane = 1;
+      served = 0; servedNow = 0; course = 0; queue.left = 0; serveIn = 0.25; cooldown = 0; queued = 0; restless = 0; lastLane = 1; sinceCow = 0;
     },
   };
   round.reset();
